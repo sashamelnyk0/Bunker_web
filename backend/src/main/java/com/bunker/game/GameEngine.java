@@ -2,6 +2,7 @@ package com.bunker.game;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -22,6 +23,14 @@ public class GameEngine {
     public static final Duration BRIEFING_TIME = Duration.ofSeconds(30);
     public static final Duration TURN_TIME = Duration.ofSeconds(30);
     public static final Duration VOTE_TIME = Duration.ofSeconds(30);
+
+    public static final int MIN_BOTS = MIN_PLAYERS - 1;
+    public static final int MAX_BOTS = MAX_PLAYERS - 1;
+    private static final Duration BOT_REVEAL_DELAY = Duration.ofSeconds(3);
+    private static final int BOT_VOTE_MIN_MILLIS = 2000;
+    private static final int BOT_VOTE_MAX_MILLIS = 6000;
+    private static final List<String> BOT_NAMES = List.of("Vera", "Anton", "Halyna", "Boris", "Nadia", "Taras",
+            "Oksana", "Viktor", "Daryna", "Maksym", "Larysa", "Roman", "Sofiia", "Petro", "Yulia", "Danylo", "Iryna");
 
     private final CardDeck deck;
     private final Random random;
@@ -46,6 +55,9 @@ public class GameEngine {
         if (room.phase() != Phase.LOBBY) {
             throw new GameException("The game has already started");
         }
+        if (room.isBotGame()) {
+            throw new GameException("This is a game against bots");
+        }
         if (room.players().size() >= MAX_PLAYERS) {
             throw new GameException("The room is full");
         }
@@ -59,6 +71,26 @@ public class GameEngine {
             room.setHostId(player.id());
         }
         return player;
+    }
+
+    /** Fills a fresh room, holding only its creator, with computer players. */
+    public void addBots(Room room, int count) {
+        requirePhase(room, Phase.LOBBY);
+        if (room.players().size() != 1) {
+            throw new GameException("Bots can only join an empty room");
+        }
+        if (count < MIN_BOTS || count > MAX_BOTS) {
+            throw new GameException("Choose " + MIN_BOTS + " to " + MAX_BOTS + " bots");
+        }
+        String human = room.players().iterator().next().nickname();
+        BOT_NAMES.stream()
+                .filter(name -> !name.equalsIgnoreCase(human))
+                .limit(count)
+                .forEach(name -> {
+                    Player bot = new Player(UUID.randomUUID().toString(), name, UUID.randomUUID().toString(), true);
+                    bot.setConnected(true);
+                    room.addPlayer(bot);
+                });
     }
 
     /** Host removes a player: in the lobby they leave the room; during a game they are eliminated. */
@@ -130,9 +162,10 @@ public class GameEngine {
         endBriefingIfSkipped(room);
     }
 
-    /** Half of the players, rounded up. */
+    /** Half of the human players, rounded up. */
     public static int briefingSkipsNeeded(Room room) {
-        return (room.alivePlayers().size() + 1) / 2;
+        long humans = room.alivePlayers().stream().filter(p -> !p.isBot()).count();
+        return (int) ((humans + 1) / 2);
     }
 
     private void endBriefingIfSkipped(Room room) {
@@ -169,7 +202,8 @@ public class GameEngine {
         if (room.phase() != Phase.REVEAL || !room.turnPlayerId().equals(turnPlayerId)) {
             return;
         }
-        if (!requesterId.equals(turnPlayerId)) {
+        boolean skippingABot = requirePlayer(room, turnPlayerId).isBot() && !requirePlayer(room, requesterId).isBot();
+        if (!requesterId.equals(turnPlayerId) && !skippingABot) {
             throw new GameException("It isn't your turn");
         }
         finishTurn(room);
@@ -200,6 +234,10 @@ public class GameEngine {
                 .ifPresentOrElse(p -> {
                     room.setTurnPlayerId(p.id());
                     room.setDeadline(clock.instant().plus(TURN_TIME));
+                    room.botDue().clear();
+                    if (p.isBot()) {
+                        room.botDue().put(p.id(), clock.instant().plus(BOT_REVEAL_DELAY));
+                    }
                 }, () -> startVoting(room));
     }
 
@@ -224,19 +262,56 @@ public class GameEngine {
 
     // ---------------------------------------------------------------- clock
 
-    /** Acts on whatever time has made due. Returns true if the room changed. */
+    /** Acts on whatever time has made due: bot moves and expired deadlines. Returns true if the room changed. */
     public boolean tick(Room room) {
+        boolean botActed = moveBots(room);
         if (room.deadline() == null || clock.instant().isBefore(room.deadline())) {
-            return false;
+            return botActed;
         }
         switch (room.phase()) {
             case BRIEFING -> startRound(room, 1);
             case REVEAL -> finishTurn(room);
             case VOTING -> resolveVote(room);
             default -> {
-                return false;
+                return botActed;
             }
         }
+        return true;
+    }
+
+    private boolean moveBots(Room room) {
+        boolean acted = false;
+        if (room.phase() == Phase.REVEAL && botIsDue(room, room.turnPlayerId())) {
+            Player bot = room.player(room.turnPlayerId()).orElseThrow();
+            if (bot.lastRevealRound() != room.round()) {
+                bot.reveal(randomAllowedCard(room, bot), room.round());
+                acted = true;
+            }
+        }
+        for (Player bot : room.alivePlayers()) {
+            // A bot's vote can end this vote, so check the phase again each time.
+            if (room.phase() != Phase.VOTING || !botIsDue(room, bot.id())) {
+                continue;
+            }
+            List<Player> eligible = room.alivePlayers().stream()
+                    .filter(p -> p != bot)
+                    .filter(p -> room.candidates().isEmpty() || room.candidates().contains(p.id()))
+                    .toList();
+            if (!eligible.isEmpty() && !room.votes().containsKey(bot.id())) {
+                vote(room, bot.id(), eligible.get(random.nextInt(eligible.size())).id());
+                acted = true;
+            }
+        }
+        return acted;
+    }
+
+    /** True once, when the bot's moment has come. */
+    private boolean botIsDue(Room room, String playerId) {
+        Instant due = room.botDue().get(playerId);
+        if (due == null || clock.instant().isBefore(due)) {
+            return false;
+        }
+        room.botDue().remove(playerId);
         return true;
     }
 
@@ -262,6 +337,9 @@ public class GameEngine {
         room.votes().clear();
         room.setTurnPlayerId(null);
         room.setDeadline(clock.instant().plus(VOTE_TIME));
+        room.botDue().clear();
+        room.alivePlayers().stream().filter(Player::isBot).forEach(bot -> room.botDue().put(bot.id(),
+                clock.instant().plusMillis(random.nextInt(BOT_VOTE_MIN_MILLIS, BOT_VOTE_MAX_MILLIS + 1))));
     }
 
     private void resolveVote(Room room) {
@@ -312,6 +390,7 @@ public class GameEngine {
         room.setPhase(Phase.FINISHED);
         room.setDeadline(null);
         room.setTurnPlayerId(null);
+        room.botDue().clear();
         room.votes().clear();
         room.candidates().clear();
         room.players().forEach(Player::revealAll);

@@ -28,6 +28,8 @@ public class Room {
     private String turnPlayerId;
     /** Players who pressed Skip on the briefing. */
     private final Set<String> briefingSkips = new HashSet<>();
+    /** botId -> when that bot will act in the current turn or vote. */
+    private final Map<String, Instant> botDue = new LinkedHashMap<>();
     /** voterId -> targetId for the current vote. */
     private final Map<String, String> votes = new LinkedHashMap<>();
     /** Players who may be voted for; empty means every alive player. Set during a tie-break revote. */
@@ -52,6 +54,8 @@ public class Room {
     public Instant deadline() { return deadline; }
     public String turnPlayerId() { return turnPlayerId; }
     public Set<String> briefingSkips() { return briefingSkips; }
+    Map<String, Instant> botDue() { return botDue; }
+    public boolean isBotGame() { return players.values().stream().anyMatch(Player::isBot); }
     public Map<String, String> votes() { return votes; }
     public Set<String> candidates() { return candidates; }
     public Map<String, Integer> lastTally() { return lastTally; }

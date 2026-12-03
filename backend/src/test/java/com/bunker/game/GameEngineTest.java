@@ -434,4 +434,130 @@ class GameEngineTest {
         engine.kick(room, players.get(0).id(), players.get(4).id());
         assertThat(room.phase()).isEqualTo(Phase.REVEAL);
     }
+
+    // --- bots ---
+
+    /** A started game against bots, past the briefing: round 1, the human's turn. */
+    private Player startedBotGame(int bots) {
+        Player me = engine.join(room, "Me");
+        engine.addBots(room, bots);
+        engine.start(room, me.id());
+        engine.skipBriefing(room, me.id());
+        return me;
+    }
+
+    private Player turnHolder() {
+        return room.player(room.turnPlayerId()).orElseThrow();
+    }
+
+    @Test
+    void addBotsFillsTheRoom() {
+        engine.join(room, "Me");
+        engine.addBots(room, 3);
+
+        assertThat(room.players()).hasSize(4);
+        assertThat(room.players()).filteredOn(Player::isBot).hasSize(3).allMatch(Player::isConnected);
+        assertThat(room.players()).extracting(Player::nickname).doesNotHaveDuplicates();
+        assertThat(room.isBotGame()).isTrue();
+    }
+
+    @Test
+    void botCountMustBeThreeToFifteen() {
+        engine.join(room, "Me");
+        assertThatThrownBy(() -> engine.addBots(room, 2)).isInstanceOf(GameException.class);
+        assertThatThrownBy(() -> engine.addBots(room, 16)).isInstanceOf(GameException.class);
+        assertThat(room.players()).hasSize(1);
+    }
+
+    @Test
+    void nobodyJoinsABotGame() {
+        engine.join(room, "Me");
+        engine.addBots(room, 3);
+        assertThatThrownBy(() -> engine.join(room, "Friend"))
+                .isInstanceOf(GameException.class).hasMessageContaining("bots");
+    }
+
+    @Test
+    void botNamesNeverCollideWithYours() {
+        engine.join(room, "vera");
+        engine.addBots(room, 15);
+        assertThat(room.players()).extracting(p -> p.nickname().toLowerCase()).doesNotHaveDuplicates().hasSize(16);
+    }
+
+    @Test
+    void oneSkipEndsBriefingAgainstBots() {
+        Player me = startedBotGame(5);
+        assertThat(room.phase()).isEqualTo(Phase.REVEAL);
+        assertThat(room.turnPlayerId()).isEqualTo(me.id());
+    }
+
+    @Test
+    void botRevealsAfterThreeSecondsAndKeepsTheTurn() {
+        Player me = startedBotGame(3);
+        takeTurn(me, TraitType.PROFESSION);
+        Player bot = turnHolder();
+
+        passTime(2);
+        assertThat(bot.revealed()).isEmpty();
+        passTime(1);
+        assertThat(bot.revealed()).containsExactly(TraitType.PROFESSION);
+        assertThat(room.turnPlayerId()).isEqualTo(bot.id());
+        passTime(27);
+        assertThat(room.turnPlayerId()).isNotEqualTo(bot.id());
+        assertThat(bot.revealed()).containsExactly(TraitType.PROFESSION);
+    }
+
+    @Test
+    void humanMaySkipABotTurn() {
+        Player me = startedBotGame(3);
+        takeTurn(me, TraitType.PROFESSION);
+        Player bot = turnHolder();
+
+        engine.endTurn(room, me.id(), bot.id());
+        assertThat(bot.revealed()).containsExactly(TraitType.PROFESSION);
+        assertThat(room.turnPlayerId()).isNotEqualTo(bot.id());
+    }
+
+    @Test
+    void botsVoteBeforeTheDeadline() {
+        Player me = startedBotGame(3);
+        takeTurn(me, TraitType.PROFESSION);
+        while (room.phase() == Phase.REVEAL) {
+            engine.endTurn(room, me.id(), room.turnPlayerId());
+        }
+        engine.vote(room, me.id(), room.alivePlayers().get(1).id());
+        passTime(6);
+        // Everyone voted, so the vote was counted long before its 30 seconds ran out.
+        assertThat(room.lastTally().values().stream().mapToInt(Integer::intValue).sum()).isEqualTo(4);
+    }
+
+    @Test
+    void eliminatedHumanCanStillSkipBots() {
+        Player me = startedBotGame(5);
+        takeTurn(me, TraitType.PROFESSION);
+        while (room.phase() == Phase.REVEAL) {
+            engine.endTurn(room, me.id(), room.turnPlayerId());
+        }
+        me.setAlive(false);
+        passTime(30);
+        while (room.phase() == Phase.VOTING) {
+            passTime(30);
+        }
+        Player bot = turnHolder();
+        engine.endTurn(room, me.id(), bot.id());
+        assertThat(room.turnPlayerId()).isNotEqualTo(bot.id());
+    }
+
+    @Test
+    void botGameFinishesByItself() {
+        for (int bots : new int[] {GameEngine.MIN_BOTS, GameEngine.MAX_BOTS}) {
+            room = new Room("ABCDEF");
+            startedBotGame(bots);
+            for (int second = 0; second < 40_000 && room.phase() != Phase.FINISHED; second++) {
+                passTime(1);
+            }
+            assertThat(room.phase()).isEqualTo(Phase.FINISHED);
+            assertThat(room.alivePlayers()).hasSize(room.capacity());
+        }
+    }
 }
