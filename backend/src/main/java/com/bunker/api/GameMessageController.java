@@ -57,6 +57,17 @@ public class GameMessageController {
         act(code, principal, (room, me) -> engine.start(room, me));
     }
 
+    @MessageMapping("/rooms/{code}/skip-briefing")
+    public void skipBriefing(@DestinationVariable String code, Principal principal) {
+        act(code, principal, (room, me) -> engine.skipBriefing(room, me));
+    }
+
+    /** The body names the turn being ended, so a late or double press can't end the next one. */
+    @MessageMapping("/rooms/{code}/end-turn")
+    public void endTurn(@DestinationVariable String code, TargetRequest request, Principal principal) {
+        act(code, principal, (room, me) -> engine.endTurn(room, me, request.playerId()));
+    }
+
     @MessageMapping("/rooms/{code}/reveal")
     public void reveal(@DestinationVariable String code, RevealRequest request, Principal principal) {
         act(code, principal, (room, me) -> engine.reveal(room, me, request.trait()));

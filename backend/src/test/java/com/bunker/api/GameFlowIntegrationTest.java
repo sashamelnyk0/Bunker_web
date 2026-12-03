@@ -146,6 +146,22 @@ class GameFlowIntegrationTest {
         }
     }
 
+    /**
+     * Each player, in turn order, reveals a card and ends the turn. The watcher sees every update, so
+     * waiting for its view of the next turn keeps messages from different connections in order.
+     */
+    private void takeTurns(Client watcher, String trait, List<Client> inOrder) throws InterruptedException {
+        for (int i = 0; i < inOrder.size(); i++) {
+            Client player = inOrder.get(i);
+            player.send("reveal", Map.of("trait", trait));
+            player.send("end-turn", Map.of("playerId", player.id));
+            if (i + 1 < inOrder.size()) {
+                String next = inOrder.get(i + 1).id;
+                watcher.awaitRoom(room -> next.equals(room.get("turnPlayerId").asString()));
+            }
+        }
+    }
+
     private static Predicate<JsonNode> phase(String phase, int round) {
         return room -> room.get("phase").asString().equals(phase) && room.get("round").asInt() == round;
     }
@@ -184,15 +200,19 @@ class GameFlowIntegrationTest {
 
         host.send("start", Map.of());
         for (Client client : clients) {
-            JsonNode room = client.awaitRoom(phase("REVEAL", 1));
+            JsonNode room = client.awaitRoom(phase("BRIEFING", 0));
             assertThat(room.get("capacity").asInt()).isEqualTo(2);
             assertThat(room.get("scenario").get("title").asString()).isNotBlank();
         }
+        // Half of the four players is enough to skip the story.
+        host.send("skip-briefing", Map.of());
+        b.send("skip-briefing", Map.of());
+        host.awaitRoom(phase("REVEAL", 1));
         clients.forEach(Client::drainHands);
         assertThat(host.lastHand.get("cards")).hasSize(7);
 
         // Round 1: everyone reveals their profession.
-        clients.forEach(cl -> cl.send("reveal", Map.of("trait", "PROFESSION")));
+        takeTurns(host, "PROFESSION", clients);
         JsonNode voting = host.awaitRoom(phase("VOTING", 1));
 
         String publicJson = voting.toString();
@@ -214,7 +234,7 @@ class GameFlowIntegrationTest {
         assertThat(d.errors.poll(5, TimeUnit.SECONDS)).isNotNull();
 
         // Round 2: the three survivors reveal a hobby, then vote Cal out.
-        List.of(host, b, c).forEach(cl -> cl.send("reveal", Map.of("trait", "HOBBY")));
+        takeTurns(host, "HOBBY", List.of(host, b, c));
         host.awaitRoom(phase("VOTING", 2));
         List.of(host, b, c).forEach(cl -> cl.send("vote", Map.of("playerId", cl == c ? host.id : c.id)));
 

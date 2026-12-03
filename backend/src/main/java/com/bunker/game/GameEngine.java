@@ -1,5 +1,7 @@
 package com.bunker.game;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -8,7 +10,7 @@ import java.util.Random;
 import java.util.UUID;
 
 /**
- * All game rules. Stateless apart from the deck and random source: every method takes the Room it changes.
+ * All game rules. Stateless apart from the deck, random source and clock: every method takes the Room it changes.
  * Callers must not use one Room from two threads at once (RoomService locks per room).
  */
 public class GameEngine {
@@ -17,15 +19,21 @@ public class GameEngine {
     public static final int MAX_PLAYERS = 16;
     public static final int MAX_NICKNAME_LENGTH = 20;
 
+    public static final Duration BRIEFING_TIME = Duration.ofSeconds(30);
+    public static final Duration TURN_TIME = Duration.ofSeconds(30);
+    public static final Duration VOTE_TIME = Duration.ofSeconds(30);
+
     private final CardDeck deck;
     private final Random random;
+    private final Clock clock;
 
-    public GameEngine(CardDeck deck, Random random) {
+    public GameEngine(CardDeck deck, Random random, Clock clock) {
         if (deck.maxPlayers() < MAX_PLAYERS) {
             throw new IllegalArgumentException("Deck needs at least " + MAX_PLAYERS + " cards of every trait type");
         }
         this.deck = deck;
         this.random = random;
+        this.clock = clock;
     }
 
     // ---------------------------------------------------------------- lobby
@@ -62,7 +70,7 @@ public class GameEngine {
         }
         switch (room.phase()) {
             case LOBBY -> room.removePlayer(targetId);
-            case REVEAL, VOTING -> {
+            case BRIEFING, REVEAL, VOTING -> {
                 if (!target.isAlive()) {
                     throw new GameException(target.nickname() + " is already out");
                 }
@@ -72,8 +80,17 @@ public class GameEngine {
                 room.votes().remove(targetId);
                 room.votes().values().removeIf(targetId::equals);
                 room.candidates().remove(targetId);
-                if (room.phase() != Phase.FINISHED) {
-                    advanceIfReady(room);
+                room.briefingSkips().remove(targetId);
+                switch (room.phase()) {
+                    case BRIEFING -> endBriefingIfSkipped(room);
+                    case REVEAL -> {
+                        if (targetId.equals(room.turnPlayerId())) {
+                            nextTurn(room);
+                        }
+                    }
+                    case VOTING -> resolveIfEveryoneVoted(room);
+                    default -> {
+                    }
                 }
             }
             case FINISHED -> throw new GameException("The game is over");
@@ -98,7 +115,30 @@ public class GameEngine {
         room.setScenario(deck.randomScenario(random));
         room.setCapacity(players.size() / 2);
         room.log().add("The doors close. The bunker has room for " + room.capacity() + " of " + players.size() + ".");
-        startRound(room, 1);
+        room.briefingSkips().clear();
+        room.setPhase(Phase.BRIEFING);
+        room.setDeadline(clock.instant().plus(BRIEFING_TIME));
+    }
+
+    // ---------------------------------------------------------------- briefing
+
+    /** A vote to cut the briefing short. Pressing twice counts once. */
+    public void skipBriefing(Room room, String playerId) {
+        requirePhase(room, Phase.BRIEFING);
+        requireAlive(room, playerId);
+        room.briefingSkips().add(playerId);
+        endBriefingIfSkipped(room);
+    }
+
+    /** Half of the players, rounded up. */
+    public static int briefingSkipsNeeded(Room room) {
+        return (room.alivePlayers().size() + 1) / 2;
+    }
+
+    private void endBriefingIfSkipped(Room room) {
+        if (room.briefingSkips().size() >= briefingSkipsNeeded(room)) {
+            startRound(room, 1);
+        }
     }
 
     // ---------------------------------------------------------------- reveal
@@ -106,6 +146,9 @@ public class GameEngine {
     public void reveal(Room room, String playerId, TraitType type) {
         requirePhase(room, Phase.REVEAL);
         Player player = requireAlive(room, playerId);
+        if (!playerId.equals(room.turnPlayerId())) {
+            throw new GameException("It isn't your turn");
+        }
         if (player.lastRevealRound() == room.round()) {
             throw new GameException("You already revealed a card this round");
         }
@@ -116,7 +159,48 @@ public class GameEngine {
             throw new GameException("That card is already revealed");
         }
         player.reveal(type, room.round());
-        advanceIfReady(room);
+    }
+
+    /**
+     * Ends the turn of {@code turnPlayerId}. Naming the turn makes a late or double press harmless:
+     * if that turn is already over, nothing happens.
+     */
+    public void endTurn(Room room, String requesterId, String turnPlayerId) {
+        if (room.phase() != Phase.REVEAL || !room.turnPlayerId().equals(turnPlayerId)) {
+            return;
+        }
+        if (!requesterId.equals(turnPlayerId)) {
+            throw new GameException("It isn't your turn");
+        }
+        finishTurn(room);
+    }
+
+    /** A player who revealed nothing during the turn has a card revealed for them. */
+    private void finishTurn(Room room) {
+        Player player = room.player(room.turnPlayerId()).orElseThrow();
+        if (player.lastRevealRound() != room.round()) {
+            player.reveal(randomAllowedCard(room, player), room.round());
+        }
+        nextTurn(room);
+    }
+
+    private TraitType randomAllowedCard(Room room, Player player) {
+        if (room.round() == 1) {
+            return TraitType.PROFESSION;
+        }
+        List<TraitType> hidden = player.traits().keySet().stream().filter(t -> !player.revealed().contains(t)).toList();
+        return hidden.get(random.nextInt(hidden.size()));
+    }
+
+    /** Gives the turn to the first player in join order who still owes a card this round. */
+    private void nextTurn(Room room) {
+        room.alivePlayers().stream()
+                .filter(p -> p.lastRevealRound() != room.round() && p.hasUnrevealedTraits())
+                .findFirst()
+                .ifPresentOrElse(p -> {
+                    room.setTurnPlayerId(p.id());
+                    room.setDeadline(clock.instant().plus(TURN_TIME));
+                }, () -> startVoting(room));
     }
 
     // ---------------------------------------------------------------- voting
@@ -135,25 +219,32 @@ public class GameEngine {
             throw new GameException("In the revote you can only vote for the tied players");
         }
         room.votes().put(voterId, targetId);
-        advanceIfReady(room);
+        resolveIfEveryoneVoted(room);
+    }
+
+    // ---------------------------------------------------------------- clock
+
+    /** Acts on whatever time has made due. Returns true if the room changed. */
+    public boolean tick(Room room) {
+        if (room.deadline() == null || clock.instant().isBefore(room.deadline())) {
+            return false;
+        }
+        switch (room.phase()) {
+            case BRIEFING -> startRound(room, 1);
+            case REVEAL -> finishTurn(room);
+            case VOTING -> resolveVote(room);
+            default -> {
+                return false;
+            }
+        }
+        return true;
     }
 
     // ---------------------------------------------------------------- flow
 
-    /** Moves the game forward when everyone alive has done what the current phase needs. */
-    private void advanceIfReady(Room room) {
-        List<Player> alive = room.alivePlayers();
-        if (room.phase() == Phase.REVEAL) {
-            boolean everyoneDone = alive.stream()
-                    .allMatch(p -> p.lastRevealRound() == room.round() || !p.hasUnrevealedTraits());
-            if (everyoneDone) {
-                startVoting(room);
-            }
-        } else if (room.phase() == Phase.VOTING) {
-            boolean everyoneVoted = alive.stream().allMatch(p -> room.votes().containsKey(p.id()));
-            if (everyoneVoted) {
-                resolveVote(room);
-            }
+    private void resolveIfEveryoneVoted(Room room) {
+        if (room.alivePlayers().stream().allMatch(p -> room.votes().containsKey(p.id()))) {
+            resolveVote(room);
         }
     }
 
@@ -162,12 +253,15 @@ public class GameEngine {
         room.setPhase(Phase.REVEAL);
         room.votes().clear();
         room.candidates().clear();
-        advanceIfReady(room); // skips straight to voting if nobody has anything left to reveal
+        room.setTurnPlayerId(null);
+        nextTurn(room); // goes straight to voting if nobody has anything left to reveal
     }
 
     private void startVoting(Room room) {
         room.setPhase(Phase.VOTING);
         room.votes().clear();
+        room.setTurnPlayerId(null);
+        room.setDeadline(clock.instant().plus(VOTE_TIME));
     }
 
     private void resolveVote(Room room) {
@@ -177,6 +271,12 @@ public class GameEngine {
         tally.entrySet().stream()
                 .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
                 .forEach(e -> room.lastTally().put(e.getKey(), e.getValue()));
+
+        if (tally.isEmpty()) {
+            room.log().add("Nobody voted: nobody leaves this round");
+            startRound(room, room.round() + 1);
+            return;
+        }
 
         int top = tally.values().stream().max(Integer::compare).orElse(0);
         List<String> leaders = tally.entrySet().stream().filter(e -> e.getValue() == top).map(Map.Entry::getKey).toList();
@@ -190,7 +290,7 @@ public class GameEngine {
             room.log().add("Tie between " + nicknames(room, leaders) + ": revote");
             room.candidates().clear();
             room.candidates().addAll(leaders);
-            room.votes().clear();
+            startVoting(room);
             return;
         } else {
             room.log().add("Tie again: nobody leaves this round");
@@ -210,6 +310,8 @@ public class GameEngine {
 
     private void finish(Room room) {
         room.setPhase(Phase.FINISHED);
+        room.setDeadline(null);
+        room.setTurnPlayerId(null);
         room.votes().clear();
         room.candidates().clear();
         room.players().forEach(Player::revealAll);

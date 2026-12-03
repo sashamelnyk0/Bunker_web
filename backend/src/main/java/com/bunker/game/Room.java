@@ -22,6 +22,12 @@ public class Room {
     private int round = 0;
     private Scenario scenario;
     private int capacity;
+    /** When the current briefing, turn or vote runs out; null in the lobby and after the game. */
+    private Instant deadline;
+    /** Whose turn it is during REVEAL, otherwise null. */
+    private String turnPlayerId;
+    /** Players who pressed Skip on the briefing. */
+    private final Set<String> briefingSkips = new HashSet<>();
     /** voterId -> targetId for the current vote. */
     private final Map<String, String> votes = new LinkedHashMap<>();
     /** Players who may be voted for; empty means every alive player. Set during a tie-break revote. */
@@ -43,6 +49,9 @@ public class Room {
     public int round() { return round; }
     public Scenario scenario() { return scenario; }
     public int capacity() { return capacity; }
+    public Instant deadline() { return deadline; }
+    public String turnPlayerId() { return turnPlayerId; }
+    public Set<String> briefingSkips() { return briefingSkips; }
     public Map<String, String> votes() { return votes; }
     public Set<String> candidates() { return candidates; }
     public Map<String, Integer> lastTally() { return lastTally; }
@@ -66,4 +75,6 @@ public class Room {
     void setRound(int round) { this.round = round; }
     void setScenario(Scenario scenario) { this.scenario = scenario; }
     void setCapacity(int capacity) { this.capacity = capacity; }
+    void setDeadline(Instant deadline) { this.deadline = deadline; }
+    void setTurnPlayerId(String turnPlayerId) { this.turnPlayerId = turnPlayerId; }
 }

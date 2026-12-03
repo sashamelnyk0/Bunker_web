@@ -25,7 +25,8 @@ public record PublicRoomView(
         List<PublicPlayer> players,
         Set<String> candidates,
         Map<String, Integer> lastTally,
-        List<String> log) {
+        List<String> log,
+        String turnPlayerId) {
 
     public record PublicPlayer(
             String id,
@@ -41,7 +42,7 @@ public record PublicRoomView(
         List<PublicPlayer> players = room.players().stream().map(p -> publicPlayer(room, p)).toList();
         return new PublicRoomView(room.code(), room.hostId(), room.phase(), room.round(), room.capacity(),
                 room.scenario(), players, Set.copyOf(room.candidates()), Map.copyOf(room.lastTally()),
-                List.copyOf(room.log()));
+                List.copyOf(room.log()), room.turnPlayerId());
     }
 
     private static PublicPlayer publicPlayer(Room room, Player p) {

@@ -3,6 +3,7 @@ package com.bunker.game;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +15,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class GameEngineTest {
 
+    private final MutableClock clock = new MutableClock();
     private GameEngine engine;
     private Room room;
 
@@ -24,7 +26,7 @@ class GameEngineTest {
             traits.put(type, IntStream.range(0, 16).mapToObj(i -> type + "-" + i).toList());
         }
         CardDeck deck = new CardDeck(traits, List.of(new Scenario("Flood", "Water everywhere", "1 year", List.of("Boat"))));
-        engine = new GameEngine(deck, new Random(42));
+        engine = new GameEngine(deck, new Random(42), clock);
         room = new Room("ABCDEF");
     }
 
@@ -32,14 +34,30 @@ class GameEngineTest {
         return IntStream.range(0, count).mapToObj(i -> engine.join(room, "p" + i)).toList();
     }
 
+    /** A game past the briefing: round 1, first player's turn. */
     private List<Player> startedGame(int count) {
         List<Player> players = joinPlayers(count);
         engine.start(room, players.get(0).id());
+        players.forEach(p -> {
+            if (room.phase() == Phase.BRIEFING) engine.skipBriefing(room, p.id());
+        });
         return players;
     }
 
+    /** One whole turn: the player reveals the card and ends the turn. */
+    private void takeTurn(Player p, TraitType type) {
+        engine.reveal(room, p.id(), type);
+        engine.endTurn(room, p.id(), p.id());
+    }
+
+    /** Players must be given in turn order. */
     private void everyoneRevealsProfession(List<Player> players) {
-        players.stream().filter(Player::isAlive).forEach(p -> engine.reveal(room, p.id(), TraitType.PROFESSION));
+        players.stream().filter(Player::isAlive).forEach(p -> takeTurn(p, TraitType.PROFESSION));
+    }
+
+    private void passTime(int seconds) {
+        clock.advance(Duration.ofSeconds(seconds));
+        engine.tick(room);
     }
 
     /** Every alive player votes; voteOf picks the target for each voter. */
@@ -136,7 +154,7 @@ class GameEngineTest {
         everyoneRevealsProfession(players.subList(0, 3));
         assertThat(room.phase()).isEqualTo(Phase.REVEAL);
 
-        engine.reveal(room, players.get(3).id(), TraitType.PROFESSION);
+        takeTurn(players.get(3), TraitType.PROFESSION);
         assertThat(room.phase()).isEqualTo(Phase.VOTING);
     }
 
@@ -225,7 +243,7 @@ class GameEngineTest {
 
         for (int round = 1; round <= 2; round++) {
             TraitType trait = round == 1 ? TraitType.PROFESSION : TraitType.HOBBY;
-            room.alivePlayers().forEach(p -> engine.reveal(room, p.id(), trait));
+            room.alivePlayers().forEach(p -> takeTurn(p, trait));
             Player target = room.alivePlayers().get(room.alivePlayers().size() - 1);
             everyoneVotes(p -> p == target ? a : target);
         }
@@ -267,5 +285,153 @@ class GameEngineTest {
 
         assertThat(players.get(4).isAlive()).isFalse();
         assertThat(room.phase()).isEqualTo(Phase.VOTING);
+    }
+
+    // --- briefing ---
+
+    @Test
+    void startBeginsWithBriefing() {
+        List<Player> players = joinPlayers(4);
+        engine.start(room, players.get(0).id());
+
+        assertThat(room.phase()).isEqualTo(Phase.BRIEFING);
+        assertThat(room.round()).isZero();
+        assertThat(room.deadline()).isEqualTo(clock.instant().plusSeconds(30));
+        assertThatThrownBy(() -> engine.reveal(room, players.get(0).id(), TraitType.PROFESSION))
+                .isInstanceOf(GameException.class);
+    }
+
+    @Test
+    void briefingEndsWhenHalfThePlayersSkip() {
+        List<Player> players = joinPlayers(4);
+        engine.start(room, players.get(0).id());
+        engine.skipBriefing(room, players.get(2).id());
+        engine.skipBriefing(room, players.get(2).id());
+        assertThat(room.phase()).isEqualTo(Phase.BRIEFING);
+        assertThat(room.briefingSkips()).containsExactly(players.get(2).id());
+
+        engine.skipBriefing(room, players.get(3).id());
+        assertThat(room.phase()).isEqualTo(Phase.REVEAL);
+        assertThat(room.round()).isEqualTo(1);
+        assertThat(room.turnPlayerId()).isEqualTo(players.get(0).id());
+    }
+
+    @Test
+    void briefingNeedsHalfRoundedUp() {
+        List<Player> players = joinPlayers(5);
+        engine.start(room, players.get(0).id());
+        assertThat(GameEngine.briefingSkipsNeeded(room)).isEqualTo(3);
+    }
+
+    @Test
+    void briefingEndsAtDeadline() {
+        List<Player> players = joinPlayers(4);
+        engine.start(room, players.get(0).id());
+        clock.advance(Duration.ofSeconds(29));
+        assertThat(engine.tick(room)).isFalse();
+        clock.advance(Duration.ofSeconds(1));
+        assertThat(engine.tick(room)).isTrue();
+        assertThat(room.phase()).isEqualTo(Phase.REVEAL);
+    }
+
+    // --- turns ---
+
+    @Test
+    void onlyTurnHolderMayReveal() {
+        List<Player> players = startedGame(4);
+        assertThatThrownBy(() -> engine.reveal(room, players.get(1).id(), TraitType.PROFESSION))
+                .isInstanceOf(GameException.class).hasMessageContaining("turn");
+    }
+
+    @Test
+    void revealKeepsTheTurnUntilEnded() {
+        List<Player> players = startedGame(4);
+        Player a = players.get(0);
+        engine.reveal(room, a.id(), TraitType.PROFESSION);
+        assertThat(room.turnPlayerId()).isEqualTo(a.id());
+        engine.endTurn(room, a.id(), a.id());
+        assertThat(room.turnPlayerId()).isEqualTo(players.get(1).id());
+    }
+
+    @Test
+    void endTurnWithoutRevealRevealsACard() {
+        List<Player> players = startedGame(4);
+        engine.endTurn(room, players.get(0).id(), players.get(0).id());
+        assertThat(players.get(0).revealed()).containsExactly(TraitType.PROFESSION);
+    }
+
+    @Test
+    void turnDeadlineRevealsAndPassesOn() {
+        List<Player> players = startedGame(4);
+        passTime(30);
+        assertThat(players.get(0).revealed()).containsExactly(TraitType.PROFESSION);
+        assertThat(room.turnPlayerId()).isEqualTo(players.get(1).id());
+        assertThat(room.deadline()).isEqualTo(clock.instant().plusSeconds(30));
+    }
+
+    @Test
+    void staleEndTurnIsIgnored() {
+        List<Player> players = startedGame(4);
+        Player a = players.get(0);
+        engine.endTurn(room, a.id(), a.id());
+        engine.endTurn(room, a.id(), a.id());
+        assertThat(room.turnPlayerId()).isEqualTo(players.get(1).id());
+        assertThat(players.get(1).revealed()).isEmpty();
+    }
+
+    @Test
+    void othersCannotEndYourTurn() {
+        List<Player> players = startedGame(4);
+        assertThatThrownBy(() -> engine.endTurn(room, players.get(1).id(), players.get(0).id()))
+                .isInstanceOf(GameException.class);
+    }
+
+    // --- vote timer ---
+
+    @Test
+    void voteDeadlineCountsCastVotes() {
+        List<Player> players = startedGame(5);
+        everyoneRevealsProfession(players);
+        engine.vote(room, players.get(0).id(), players.get(4).id());
+        passTime(30);
+        assertThat(players.get(4).isAlive()).isFalse();
+    }
+
+    @Test
+    void voteDeadlineWithNoVotesStartsNextRound() {
+        List<Player> players = startedGame(4);
+        everyoneRevealsProfession(players);
+        passTime(30);
+        assertThat(room.alivePlayers()).hasSize(4);
+        assertThat(room.phase()).isEqualTo(Phase.REVEAL);
+        assertThat(room.round()).isEqualTo(2);
+        assertThat(room.log()).contains("Nobody voted: nobody leaves this round");
+    }
+
+    @Test
+    void idleGameKeepsAdvancing() {
+        startedGame(4);
+        for (int i = 0; i < 50; i++) {
+            passTime(30);
+        }
+        assertThat(room.round()).isGreaterThan(7); // past the point where every card is on record
+    }
+
+    @Test
+    void kickingTurnHolderPassesTheTurn() {
+        List<Player> players = startedGame(5);
+        takeTurn(players.get(0), TraitType.PROFESSION);
+        engine.kick(room, players.get(0).id(), players.get(1).id());
+        assertThat(room.turnPlayerId()).isEqualTo(players.get(2).id());
+    }
+
+    @Test
+    void kickDuringBriefingRechecksSkips() {
+        List<Player> players = joinPlayers(5);
+        engine.start(room, players.get(0).id());
+        engine.skipBriefing(room, players.get(0).id());
+        engine.skipBriefing(room, players.get(1).id());
+        engine.kick(room, players.get(0).id(), players.get(4).id());
+        assertThat(room.phase()).isEqualTo(Phase.REVEAL);
     }
 }

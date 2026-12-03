@@ -12,6 +12,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.security.SecureRandom;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 
@@ -31,7 +32,12 @@ public class GameConfig {
     }
 
     @Bean
-    GameEngine gameEngine(CardDeck cardDeck) {
-        return new GameEngine(cardDeck, new SecureRandom());
+    Clock clock() {
+        return Clock.systemUTC();
+    }
+
+    @Bean
+    GameEngine gameEngine(CardDeck cardDeck, Clock clock) {
+        return new GameEngine(cardDeck, new SecureRandom(), clock);
     }
 }
