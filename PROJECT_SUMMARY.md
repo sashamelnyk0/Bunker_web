@@ -54,6 +54,10 @@ Each step is one git commit.
 - The host can remove a player who left, from the lobby or during the game, so the game doesn't get stuck waiting for them.
 - When the survivors fit the bunker, the game ends and all cards are shown.
 
+## Look
+
+The frontend is styled as a civil defence archive: paper personnel files on a concrete desk, blacked-out hidden traits and INSIDE / OUTSIDE stamps. See `docs/superpowers/specs/2026-12-03-dossier-redesign-design.md`.
+
 ## How it works
 
 ```
@@ -86,7 +90,8 @@ SEND /app/rooms/{code}/reveal|vote|…  ──► GameMessageController
 - Backend: **22 tests pass** (19 engine tests, 2 integration tests, 1 Spring context test).
 - Frontend: `npm run lint` and `npm run build` pass.
 - Smoke test against the live servers: 4 bots played a full game through the frontend's STOMP client. The bad token was rejected, the non-host's start was refused, and every card was shown at the end.
-- **Not yet done:** a manual play-through in real browsers.
+- Redesign check (2026-12-03): 4-player and 16-player games played in the built-in browser against bot players on a production build, at desktop and 375 px width.
+- **Not yet done:** a play-through with several people in real browsers.
 
 ## How to run
 
