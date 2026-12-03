@@ -1,6 +1,7 @@
 "use client";
 
 import type { Hand, PublicPlayer, PublicRoom, TraitType } from "@/lib/types";
+import Countdown from "./Countdown";
 import MyFile from "./MyFile";
 import PlayerFile from "./PlayerFile";
 import { Button, Sheet } from "./ui";
@@ -12,20 +13,23 @@ interface Props {
   onReveal: (trait: TraitType) => void;
   onVote: (playerId: string) => void;
   onKick: (playerId: string) => void;
+  onEndTurn: (turnPlayerId: string) => void;
 }
 
-export default function GameBoard({ room, hand, me, onReveal, onVote, onKick }: Props) {
+export default function GameBoard({ room, hand, me, onReveal, onVote, onKick, onEndTurn }: Props) {
   const self = room.players.find((p) => p.id === me);
   const alive = room.players.filter((p) => p.alive);
   const isRevote = room.candidates.length > 0;
+  const speaker = room.players.find((p) => p.id === room.turnPlayerId);
+  const myTurn = speaker?.id === me;
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
       <div className="flex min-w-0 flex-col gap-4">
-        <PhaseBanner room={room} self={self} aliveCount={alive.length} isRevote={isRevote} />
+        <PhaseBanner room={room} self={self} speaker={speaker} aliveCount={alive.length} isRevote={isRevote} onEndTurn={onEndTurn} />
         <MyFile
           cards={hand.cards}
-          canReveal={room.phase === "REVEAL" && !!self?.alive && !self.revealedThisRound}
+          canReveal={myTurn && !self?.revealedThisRound}
           round={room.round}
           onReveal={onReveal}
         />
@@ -47,6 +51,7 @@ export default function GameBoard({ room, hand, me, onReveal, onVote, onKick }: 
                 fileNo={i + 1}
                 isMe={p.id === me}
                 status={statusOf(p, room)}
+                speaking={p.id === room.turnPlayerId}
                 stamp={p.alive ? undefined : "outside"}
                 footer={
                   <>
@@ -106,45 +111,82 @@ export default function GameBoard({ room, hand, me, onReveal, onVote, onKick }: 
 
 function statusOf(player: PublicPlayer, room: PublicRoom) {
   if (!player.alive) return "Outside";
-  if (room.phase === "REVEAL") return player.revealedThisRound ? "Revealed ✓" : "Thinking…";
+  if (room.phase === "REVEAL") {
+    if (player.id === room.turnPlayerId) return "Speaking";
+    return player.revealedThisRound ? "Revealed ✓" : "Waiting";
+  }
   return player.hasVoted ? "Voted ✓" : "Voting…";
 }
 
-function PhaseBanner({ room, self, aliveCount, isRevote }: { room: PublicRoom; self?: PublicPlayer; aliveCount: number; isRevote: boolean }) {
-  const waitingOn = room.players.filter((p) =>
-    p.alive && (room.phase === "REVEAL" ? !p.revealedThisRound : !p.hasVoted),
-  ).length;
+interface BannerProps {
+  room: PublicRoom;
+  self?: PublicPlayer;
+  /** Whose turn it is during REVEAL. */
+  speaker?: PublicPlayer;
+  aliveCount: number;
+  isRevote: boolean;
+  onEndTurn: (turnPlayerId: string) => void;
+}
 
+function PhaseBanner({ room, self, speaker, aliveCount, isRevote, onEndTurn }: BannerProps) {
+  const revealing = room.phase === "REVEAL";
+  const myTurn = !!speaker && speaker.id === self?.id;
+  // Your own turn is yours to end; against bots you may also hurry theirs along.
+  const canEndTurn = !!speaker && (myTurn || speaker.bot);
+  const waitingOn = room.players.filter((p) => p.alive && !p.hasVoted).length;
+
+  let title: string;
   let instruction: string;
-  if (!self?.alive) {
-    instruction = "You've been left outside. Watch how the others decide.";
-  } else if (room.phase === "REVEAL") {
-    instruction = self.revealedThisRound
-      ? "Card revealed. Make your case while the others reveal theirs."
-      : room.round === 1
-        ? "Reveal your profession to the group."
-        : "Choose one of your hidden cards to reveal.";
+  if (revealing) {
+    title = myTurn ? "Your turn" : `${speaker?.nickname}’s turn`;
+    if (myTurn) {
+      instruction = self.revealedThisRound
+        ? "Make your case, or end your turn."
+        : room.round === 1
+          ? "Reveal your profession, then make your case."
+          : "Reveal a card, then make your case.";
+    } else {
+      instruction = `${speaker?.nickname} is speaking.`;
+    }
   } else {
-    instruction = self.hasVoted
+    title = isRevote ? "Revote" : "Vote";
+    instruction = self?.hasVoted
       ? "Vote cast. Waiting for the others."
       : isRevote
         ? "Tie! Vote again, only between the tied players."
         : "Vote for who should stay outside.";
   }
+  if (!self?.alive) {
+    instruction = revealing
+      ? `You've been left outside. ${speaker?.nickname} is speaking.`
+      : "You've been left outside. Watch how the others decide.";
+  }
 
   return (
     <section className="min-w-0 border-l-8 border-manila pl-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <h2 className="font-display text-3xl font-black uppercase text-manila">
-          Round {room.round} · {room.phase === "REVEAL" ? "Reveal" : isRevote ? "Revote" : "Vote"}
+        <h2 className="min-w-0 font-display text-3xl font-black uppercase break-words text-manila">
+          Round {room.round} · {title}
         </h2>
-        <p>
-          {aliveCount} left · {room.capacity} seats · waiting on {waitingOn}
-        </p>
+        <Countdown room={room} />
       </div>
-      <p aria-live="polite" className="mt-1 text-xl">
+      <p>
+        {aliveCount} left · {room.capacity} seats{!revealing && ` · waiting on ${waitingOn}`}
+      </p>
+      <p aria-live="polite" className="mt-1 text-xl break-words">
         {instruction}
       </p>
+      {canEndTurn && (
+        <Button
+          className="mt-2"
+          onClick={(e) => {
+            // The second click of a double click would end the next turn too.
+            if (e.detail < 2) onEndTurn(speaker.id);
+          }}
+        >
+          {myTurn ? "End turn" : "Skip turn"}
+        </Button>
+      )}
     </section>
   );
 }

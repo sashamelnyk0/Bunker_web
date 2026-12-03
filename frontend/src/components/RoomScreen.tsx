@@ -119,7 +119,7 @@ function RoomGame({ session }: { session: Session }) {
       ) : room.phase === "FINISHED" ? (
         <Results room={room} me={session.playerId} />
       ) : (
-        <GameBoard room={room} hand={hand} me={session.playerId} onReveal={game.reveal} onVote={game.vote} onKick={game.kick} />
+        <GameBoard room={room} hand={hand} me={session.playerId} onReveal={game.reveal} onVote={game.vote} onKick={game.kick} onEndTurn={game.endTurn} />
       )}
 
       {error && (
