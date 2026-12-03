@@ -8,7 +8,6 @@ Bunker is a web party game. Players join a room by code, each is dealt hidden tr
 
 - `backend/`: Spring Boot **4.2** (Jakarta EE 11, **Jackson 3**: `tools.jackson.*`, not `com.fasterxml`), Java 21, Maven wrapper.
 - `frontend/`: Next.js **16.5** (App Router, `cacheComponents` on), React 19, Tailwind 4, `@stomp/stompjs`. Read `frontend/AGENTS.md` first: this Next version differs from older ones, and its docs are bundled in `frontend/node_modules/next/dist/docs/`.
-- The root `pom.xml`, `src/` and `.idea/` are leftovers of the IntelliJ template. They aren't part of the app and aren't committed.
 
 ## Commands
 
