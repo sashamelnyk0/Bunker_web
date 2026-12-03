@@ -133,7 +133,7 @@ function PhaseBanner({ room, self, aliveCount, isRevote }: { room: PublicRoom; s
   }
 
   return (
-    <section aria-live="polite" className="min-w-0 border-l-8 border-manila pl-4">
+    <section className="min-w-0 border-l-8 border-manila pl-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         <h2 className="font-display text-3xl font-black uppercase text-manila">
           Round {room.round} · {room.phase === "REVEAL" ? "Reveal" : isRevote ? "Revote" : "Vote"}
@@ -142,7 +142,9 @@ function PhaseBanner({ room, self, aliveCount, isRevote }: { room: PublicRoom; s
           {aliveCount} left · {room.capacity} seats · waiting on {waitingOn}
         </p>
       </div>
-      <p className="mt-1 text-xl">{instruction}</p>
+      <p aria-live="polite" className="mt-1 text-xl">
+        {instruction}
+      </p>
     </section>
   );
 }

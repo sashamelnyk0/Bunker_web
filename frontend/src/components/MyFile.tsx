@@ -23,7 +23,7 @@ export default function MyFile({ cards, canReveal, round, onReveal }: Props) {
               }`}
             >
               <h3 className="font-display text-lg font-extrabold uppercase leading-none">{card.label}</h3>
-              <p className="flex-1 font-typed leading-snug break-words">{card.text}</p>
+              <p className="flex-1 font-typed text-[0.9rem] leading-snug break-words sm:text-base">{card.text}</p>
               {card.revealed ? (
                 <p className="on-record text-sm font-semibold text-approved">On record</p>
               ) : (
