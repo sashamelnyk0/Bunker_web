@@ -8,6 +8,7 @@ import { clearSession, saveSession, useSession } from "@/lib/session";
 import type { Session } from "@/lib/types";
 import { useRoom } from "@/lib/useRoom";
 import { Button, Folder, Sheet, TextInput } from "./ui";
+import Briefing from "./Briefing";
 import Lobby from "./Lobby";
 import GameBoard from "./GameBoard";
 import Results from "./Results";
@@ -113,6 +114,8 @@ function RoomGame({ session }: { session: Session }) {
         </Sheet>
       ) : room.phase === "LOBBY" ? (
         <Lobby room={room} me={session.playerId} onStart={game.start} onKick={game.kick} />
+      ) : room.phase === "BRIEFING" ? (
+        <Briefing room={room} me={session.playerId} onSkip={game.skipBriefing} />
       ) : room.phase === "FINISHED" ? (
         <Results room={room} me={session.playerId} />
       ) : (

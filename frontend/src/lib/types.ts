@@ -1,6 +1,6 @@
 // Mirrors the backend's PublicRoomView / PrivateHandView (com.bunker.api).
 
-export type Phase = "LOBBY" | "REVEAL" | "VOTING" | "FINISHED";
+export type Phase = "LOBBY" | "BRIEFING" | "REVEAL" | "VOTING" | "FINISHED";
 
 export type TraitType = "PROFESSION" | "BIOLOGY" | "HEALTH" | "HOBBY" | "PHOBIA" | "BAGGAGE" | "FACT";
 
@@ -17,6 +17,8 @@ export const TRAITS: { type: TraitType; label: string }[] = [
 export interface Scenario {
   title: string;
   description: string;
+  /** The longer account shown in the briefing. */
+  story: string;
   duration: string;
   supplies: string[];
 }
@@ -26,6 +28,7 @@ export interface PublicPlayer {
   nickname: string;
   alive: boolean;
   connected: boolean;
+  bot: boolean;
   revealedThisRound: boolean;
   hasVoted: boolean;
   revealedTraits: Partial<Record<TraitType, string>>;
@@ -44,6 +47,13 @@ export interface PublicRoom {
   /** playerId -> votes received in the last finished vote. */
   lastTally: Record<string, number>;
   log: string[];
+  /** Whose turn it is during REVEAL, otherwise null. */
+  turnPlayerId: string | null;
+  /** Time left in the briefing, turn or vote when this update was sent. */
+  secondsLeft: number;
+  /** Players who pressed Skip on the briefing, and how many it takes. */
+  briefingSkips: string[];
+  briefingSkipsNeeded: number;
 }
 
 export interface Card {

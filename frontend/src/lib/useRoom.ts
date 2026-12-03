@@ -67,6 +67,9 @@ export function useRoom(session: Session) {
     status,
     error,
     start: () => send("start"),
+    skipBriefing: () => send("skip-briefing"),
+    /** Names the turn being ended, so a late or double press can't end the next one. */
+    endTurn: (turnPlayerId: string) => send("end-turn", { playerId: turnPlayerId }),
     reveal: (trait: TraitType) => send("reveal", { trait }),
     vote: (playerId: string) => send("vote", { playerId }),
     kick: (playerId: string) => send("kick", { playerId }),

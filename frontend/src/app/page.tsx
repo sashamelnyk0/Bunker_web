@@ -3,13 +3,17 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, Folder, TextInput } from "@/components/ui";
-import { createRoom, joinRoom } from "@/lib/api";
+import { createBotGame, createRoom, joinRoom } from "@/lib/api";
 import { saveSession } from "@/lib/session";
+
+const MIN_BOTS = 3;
+const MAX_BOTS = 15;
 
 export default function Home() {
   const router = useRouter();
   const [nickname, setNickname] = useState("");
   const [code, setCode] = useState("");
+  const [bots, setBots] = useState(MIN_BOTS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,6 +59,26 @@ export default function Home() {
             Join
           </Button>
         </form>
+
+        <div className="mt-6 flex flex-wrap items-end justify-between gap-3 border-t border-dashed border-ink/50 pt-4">
+          <div role="group" aria-label="Number of bots">
+            <p className="text-sm font-semibold text-faded">Bots</p>
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" className="w-11" aria-label="Fewer bots" disabled={bots <= MIN_BOTS} onClick={() => setBots(bots - 1)}>
+                −
+              </Button>
+              <output aria-live="polite" className="w-8 text-center font-typed text-2xl font-bold">
+                {bots}
+              </output>
+              <Button variant="secondary" className="w-11" aria-label="More bots" disabled={bots >= MAX_BOTS} onClick={() => setBots(bots + 1)}>
+                +
+              </Button>
+            </div>
+          </div>
+          <Button variant="secondary" disabled={!hasName || busy} onClick={() => enter(() => createBotGame(nickname, bots))}>
+            Play with bots
+          </Button>
+        </div>
 
         {error && (
           <p role="alert" className="mt-4 border-l-4 border-stamp pl-3 font-semibold text-stamp">
