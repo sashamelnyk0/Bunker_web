@@ -49,7 +49,7 @@ function JoinByLink({ code }: { code: string }) {
             }
           }}
         >
-          <TextInput value={nickname} maxLength={20} placeholder="Nickname" onChange={(e) => setNickname(e.target.value)} autoFocus />
+          <TextInput value={nickname} maxLength={20} label="Nickname" onChange={(e) => setNickname(e.target.value)} autoFocus />
           <Button type="submit" disabled={!nickname.trim() || busy}>
             Join
           </Button>

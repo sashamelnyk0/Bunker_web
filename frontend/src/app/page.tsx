@@ -41,7 +41,7 @@ export default function Home() {
         <TextInput
           value={nickname}
           maxLength={20}
-          placeholder="Nickname"
+          label="Nickname"
           onChange={(e) => setNickname(e.target.value)}
           autoFocus
         />
@@ -64,7 +64,7 @@ export default function Home() {
           <TextInput
             value={code}
             maxLength={6}
-            placeholder="Room code"
+            label="Room code"
             onChange={(e) => setCode(e.target.value.toUpperCase())}
             className="font-mono uppercase"
           />
