@@ -47,6 +47,10 @@ Each step is one git commit.
 
 - 4–16 players. The bunker has room for half of them, rounded down.
 - Card types: Profession, Biology, Health, Hobby, Phobia, Baggage, Fact.
+- Every game opens with a 30-second briefing about the catastrophe. It ends early when half the human players (rounded up) press Skip.
+- Players reveal **one at a time**, with 30 seconds each. Ending a turn (Skip or time) without revealing reveals a card for you.
+- Voting has its own 30 seconds; only the votes cast count, and with none nobody leaves.
+- **Play with bots:** one person and 3–15 bots. You can skip a bot's turn.
 - **Round 1:** everyone reveals their Profession. **Later rounds:** each player picks any one hidden card to reveal.
 - When everyone alive has revealed, voting starts. Players can't vote for themselves, and each player votes once.
 - The player with the most votes is out. On a **tie**, there's one revote among the tied players only. If that ties too, **nobody** leaves this round.
@@ -73,6 +77,7 @@ SUBSCRIBE /user/queue/errors              rule-violation messages, only to you
 SUBSCRIBE /app/rooms/{code}/snapshot      the current state, once
 
 SEND /app/rooms/{code}/reveal|vote|…  ──► GameMessageController
+                                          (GameClock ticks rooms for timers and bots)
                                           → RoomService.update (locks the room)
                                           → GameEngine (rules)
                                           → RoomBroadcaster (pushes new state)
@@ -87,7 +92,8 @@ SEND /app/rooms/{code}/reveal|vote|…  ──► GameMessageController
 
 ## Verification
 
-- Backend: **22 tests pass** (19 engine tests, 2 integration tests, 1 Spring context test).
+- Backend: **51 tests pass** (44 engine tests, 4 integration tests, 2 room service tests, 1 Spring context test).
+- Bots and timers check (2026-12-03): games against 3 and 15 bots played to the results in the built-in browser, at desktop and 375 px width; with four humans (three scripted) the briefing showed "Skip 0/2", then "Waiting 1/2", and the second press opened round 1.
 - Frontend: `npm run lint` and `npm run build` pass.
 - Smoke test against the live servers: 4 bots played a full game through the frontend's STOMP client. The bad token was rejected, the non-host's start was refused, and every card was shown at the end.
 - Redesign check (2026-12-03): 4-player and 16-player games played in the built-in browser against bot players on a production build, at desktop and 375 px width.
@@ -111,11 +117,11 @@ Open 4 or more browser windows (incognito windows or different browsers) to play
 - Rooms live in memory, so restarting the backend ends all games.
 - There are no accounts or saved game history.
 - There's no built-in chat or voice; players are expected to talk on Discord or Telegram.
-- Only the host can remove a player who left. There's no automatic timeout.
+- Someone who left stays in the game until voted out or removed by the host; their turns just time out.
+- With 16 players a round of turns takes up to 8 minutes.
 
 ## Possible next steps
 
-- A discussion timer for each round
 - Special action cards (swap a card, protect a player, etc.)
 - More card decks and scenarios, and custom decks
 - Accounts and game history (PostgreSQL)
