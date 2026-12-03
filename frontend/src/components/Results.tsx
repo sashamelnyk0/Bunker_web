@@ -1,56 +1,50 @@
-import type { PublicPlayer, PublicRoom } from "@/lib/types";
-import { TRAITS } from "@/lib/types";
-import { Panel } from "./ui";
+import type { PublicRoom } from "@/lib/types";
+import PlayerFile from "./PlayerFile";
+import { Sheet } from "./ui";
 
 export default function Results({ room, me }: { room: PublicRoom; me: string }) {
-  const inside = room.players.filter((p) => p.alive);
-  const outside = room.players.filter((p) => !p.alive);
-  const iSurvived = inside.some((p) => p.id === me);
+  const iSurvived = room.players.some((p) => p.alive && p.id === me);
 
   return (
-    <div className="flex flex-col gap-4">
-      <Panel>
-        <p className="font-mono text-sm uppercase tracking-widest text-amber-400">The bunker is sealed</p>
-        <p className="mt-2 text-2xl text-stone-100">{iSurvived ? "You made it inside." : "You were left outside."}</p>
+    <div className="flex min-w-0 flex-col gap-6">
+      <section className="border-l-8 border-manila pl-4">
+        <p className="font-display text-2xl font-bold uppercase text-manila">The bunker is sealed</p>
+        <h2 className="font-display text-5xl font-black uppercase">{iSurvived ? "You made it inside." : "You were left outside."}</h2>
         {room.scenario && (
-          <p className="mt-1 text-stone-400">
+          <p className="mt-2 text-lg">
             {room.scenario.title}: {room.scenario.duration}. Will this group survive? Discuss!
           </p>
         )}
-      </Panel>
+      </section>
 
-      <Group title={`Inside the bunker (${inside.length})`} players={inside} />
-      <Group title={`Left outside (${outside.length})`} players={outside} dim />
+      <Group room={room} me={me} inside />
+      <Group room={room} me={me} inside={false} />
 
-      <Panel title="How it went">
-        <ol className="list-decimal space-y-1 pl-5 text-sm text-stone-400">
+      <Sheet title="How it went">
+        <ol className="list-decimal space-y-1 pl-8 font-typed break-words">
           {room.log.map((line, i) => (
             <li key={i}>{line}</li>
           ))}
         </ol>
-      </Panel>
+      </Sheet>
     </div>
   );
 }
 
-function Group({ title, players, dim = false }: { title: string; players: PublicPlayer[]; dim?: boolean }) {
+function Group({ room, me, inside }: { room: PublicRoom; me: string; inside: boolean }) {
+  // Number files by position in the whole room, so they match the game board.
+  const files = room.players.map((player, i) => ({ player, fileNo: i + 1 })).filter((f) => f.player.alive === inside);
+
   return (
-    <Panel title={title}>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {players.map((p) => (
-          <div key={p.id} className={`rounded border border-stone-800 p-3 ${dim ? "opacity-60" : ""}`}>
-            <p className="mb-2 font-semibold text-stone-100">{p.nickname}</p>
-            <dl className="space-y-1 text-sm">
-              {TRAITS.map((t) => (
-                <div key={t.type}>
-                  <dt className="inline font-mono text-[10px] uppercase tracking-widest text-stone-500">{t.label}: </dt>
-                  <dd className="inline text-stone-300">{p.revealedTraits[t.type]}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
+    <section>
+      <h3 className="mb-3 border-b-2 border-paper/30 pb-1 font-display text-2xl font-extrabold uppercase">
+        {inside ? "Inside the bunker" : "Left outside"} ({files.length})
+      </h3>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {files.map(({ player, fileNo }) => (
+          <PlayerFile key={player.id} player={player} fileNo={fileNo} isMe={player.id === me} stamp={inside ? "inside" : "outside"} />
         ))}
       </div>
-    </Panel>
+    </section>
   );
 }

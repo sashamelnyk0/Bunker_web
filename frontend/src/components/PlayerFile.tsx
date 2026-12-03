@@ -20,7 +20,7 @@ export default function PlayerFile({ player, fileNo, isMe, status, stamp, footer
       <p className="w-fit bg-manila px-3 pt-1 font-display text-sm font-bold uppercase tracking-widest text-ink">
         File {String(fileNo).padStart(2, "0")}
       </p>
-      <div className="on-paper paper-shadow relative flex flex-1 flex-col border-t-4 border-manila bg-paper p-3 text-ink">
+      <div className="on-paper paper-shadow relative flex flex-1 flex-col overflow-x-clip border-t-4 border-manila bg-paper p-3 text-ink">
         <header className="flex items-start justify-between gap-2 border-b-2 border-ink pb-1">
           <h3 className="min-w-0 font-typed text-xl font-bold break-words">
             {player.nickname}

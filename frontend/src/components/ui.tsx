@@ -31,9 +31,6 @@ export function Sheet({ title, children, className = "" }: { title?: ReactNode; 
   );
 }
 
-/** Replaced screen by screen; removed once nothing uses it. */
-export const Panel = Sheet;
-
 /** A manila folder: a tab sticking up above a paper body. */
 export function Folder({ tab, children, className = "" }: { tab: ReactNode; children: ReactNode; className?: string }) {
   return (
