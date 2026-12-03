@@ -5,7 +5,7 @@ import RoomScreen from "@/components/RoomScreen";
 // (required with cacheComponents).
 export default function RoomPage() {
   return (
-    <Suspense fallback={<p className="p-6 text-stone-500">Opening the bunker door…</p>}>
+    <Suspense fallback={<p className="p-6">Opening the bunker door…</p>}>
       <RoomScreen />
     </Suspense>
   );
