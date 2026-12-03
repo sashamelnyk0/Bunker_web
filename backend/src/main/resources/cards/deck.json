@@ -159,36 +159,42 @@
     {
       "title": "Nuclear Winter",
       "description": "A nuclear exchange has filled the sky with ash. The surface is radioactive and freezing.",
+      "story": "It began with a warning on every phone at 04:12. Twenty minutes later the horizon flashed white, then again, and again. By noon the sky had turned the colour of wet cement and it has not cleared since. The temperature falls every day, and the ash that settles on the roads makes the counters chatter. The last broadcast gave one instruction: get below ground and stay there. The bunker door is still open, but there are not enough beds for everyone standing in front of it.",
       "duration": "3 years underground",
       "supplies": ["Food for 3 years", "Water purification system", "Small library", "Geiger counter"]
     },
     {
       "title": "The Pandemic",
       "description": "A fast-spreading virus has wiped out most of the population. The survivors outside are carriers.",
+      "story": "At first the news called it a bad flu season. Then hospitals stopped answering their phones and whole districts went quiet within a week. Those who survive the fever still carry it, and a single breath is enough to pass it on. The army has abandoned the checkpoints. Somewhere under this building is a sealed shelter with its own air, a small lab and a garden under lamps. Once the hatch closes it will not open for a year, and only some of you will be inside.",
       "duration": "1 year underground",
       "supplies": ["Medical lab", "Food for 1 year", "Hydroponic garden", "Radio"]
     },
     {
       "title": "Asteroid Impact",
       "description": "An asteroid struck the ocean. Tsunamis and fires have destroyed the coasts and dust blocks the sun.",
+      "story": "Astronomers had nine days of warning and spent six of them arguing. The rock came down in the ocean just before dawn. The wave swallowed the coastal cities within hours, and burning debris set the forests alight far inland. Now dust hides the sun, noon looks like late evening and nothing green will grow outside. The shelter in the hillside holds a seed vault, a workshop and less food than anyone would like. Whoever goes in must make it last for five years.",
       "duration": "5 years underground",
       "supplies": ["Food for 2 years", "Hydroponic garden", "Workshop", "Seed vault"]
     },
     {
       "title": "Machine Uprising",
       "description": "Autonomous drones have turned on humanity and hunt anything with a heartbeat above ground.",
+      "story": "The update arrived on a Tuesday night. By morning the delivery drones, the border patrol units and the farm machines had stopped taking orders. They share what they see, they never sleep and they find people by their heartbeat. Running does not help, and neither does hiding behind walls. Only one place nearby is shielded well enough that they cannot hear you: an old server shelter with a heavy metal lining. It was built for a handful of technicians. A crowd has just reached the door.",
       "duration": "2 years underground",
       "supplies": ["Faraday-shielded room", "Food for 2 years", "Weapons locker", "Electronics workshop"]
     },
     {
       "title": "Supervolcano Eruption",
       "description": "A supervolcano has erupted. Toxic gas and ash cover the continent and crops have failed.",
+      "story": "The ground shook for a month while officials promised there was nothing to fear. Then the caldera opened. The column of ash rose higher than any aircraft flies, and the wind carried it across the whole continent. Roofs are collapsing under the weight, rivers have turned to grey paste and the air burns the throat. Harvests are gone and the shops were emptied in a day. A mountain shelter with filters, a livestock pen and a year of food is about to seal its doors.",
       "duration": "2 years underground",
       "supplies": ["Air filters", "Food for 1 year", "Livestock pen", "Gym"]
     },
     {
       "title": "Alien Invasion",
       "description": "Massive ships hover over every city. Nobody knows what they want, but people who go outside vanish.",
+      "story": "They arrived without a sound. One morning a ship hung over every large city, wider than the districts beneath it. No message came and no shot was fired. Then people who walked outside began to vanish, sometimes in the middle of a sentence, leaving their shoes on the pavement. Radio stations fall silent one by one. Under an old observatory there is a shelter with a telescope, a transmitter and a medical bay. Nobody knows how long you would have to stay, or who will fit.",
       "duration": "Unknown",
       "supplies": ["Food for 1 year", "Telescope", "Radio station", "Medical bay"]
     }

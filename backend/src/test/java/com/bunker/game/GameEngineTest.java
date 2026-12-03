@@ -25,7 +25,7 @@ class GameEngineTest {
         for (TraitType type : TraitType.values()) {
             traits.put(type, IntStream.range(0, 16).mapToObj(i -> type + "-" + i).toList());
         }
-        CardDeck deck = new CardDeck(traits, List.of(new Scenario("Flood", "Water everywhere", "1 year", List.of("Boat"))));
+        CardDeck deck = new CardDeck(traits, List.of(new Scenario("Flood", "Water everywhere", "It rained.", "1 year", List.of("Boat"))));
         engine = new GameEngine(deck, new Random(42), clock);
         room = new Room("ABCDEF");
     }

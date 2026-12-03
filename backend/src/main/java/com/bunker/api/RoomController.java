@@ -18,6 +18,9 @@ public class RoomController {
     public record NicknameRequest(String nickname) {
     }
 
+    public record BotGameRequest(String nickname, int bots) {
+    }
+
     private final RoomService rooms;
     private final RoomBroadcaster broadcaster;
 
@@ -30,6 +33,12 @@ public class RoomController {
     @ResponseStatus(HttpStatus.CREATED)
     public JoinResult create(@RequestBody NicknameRequest request) {
         return rooms.create(request.nickname());
+    }
+
+    @PostMapping("/bots")
+    @ResponseStatus(HttpStatus.CREATED)
+    public JoinResult createBotGame(@RequestBody BotGameRequest request) {
+        return rooms.createBotGame(request.nickname(), request.bots());
     }
 
     @PostMapping("/{code}/join")

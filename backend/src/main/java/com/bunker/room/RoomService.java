@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -38,16 +39,47 @@ public class RoomService {
     }
 
     public JoinResult create(String nickname) {
-        Room room;
-        do {
-            room = new Room(randomCode());
-        } while (rooms.putIfAbsent(room.code(), room) != null);
+        Room room = newRoom();
         try {
             return join(room.code(), nickname);
         } catch (RuntimeException e) {
             rooms.remove(room.code()); // invalid nickname: don't leave an empty room behind
             throw e;
         }
+    }
+
+    /** A room for one person and some bots, with the game already started. */
+    public JoinResult createBotGame(String nickname, int bots) {
+        Room room = newRoom();
+        try {
+            return update(room.code(), r -> {
+                Player me = engine.join(r, nickname);
+                engine.addBots(r, bots);
+                engine.start(r, me.id());
+                tokens.put(me.token(), new PlayerPrincipal(me.id(), r.code()));
+                return new JoinResult(r.code(), me.id(), me.token());
+            });
+        } catch (RuntimeException e) {
+            rooms.remove(room.code());
+            throw e;
+        }
+    }
+
+    private Room newRoom() {
+        Room room;
+        do {
+            room = new Room(randomCode());
+        } while (rooms.putIfAbsent(room.code(), room) != null);
+        return room;
+    }
+
+    /** Visits every room under its lock, without counting as activity: untouched rooms still expire. */
+    public void forEachRoom(Consumer<Room> action) {
+        rooms.values().forEach(room -> {
+            synchronized (room) {
+                action.accept(room);
+            }
+        });
     }
 
     public JoinResult join(String code, String nickname) {

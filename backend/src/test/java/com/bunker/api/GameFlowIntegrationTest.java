@@ -59,9 +59,13 @@ class GameFlowIntegrationTest {
     // ------------------------------------------------------------------ helpers
 
     private JsonNode post(String path, String nickname) throws Exception {
+        return post(path, Map.of("nickname", nickname));
+    }
+
+    private JsonNode post(String path, Map<String, Object> body) throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(Map.of("nickname", nickname))))
+                .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)))
                 .build();
         HttpResponse<String> response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).as(response.body()).isBetween(200, 299);
@@ -82,6 +86,7 @@ class GameFlowIntegrationTest {
         final BlockingQueue<JsonNode> errors = new LinkedBlockingQueue<>();
         final BlockingQueue<JsonNode> snapshot = new LinkedBlockingQueue<>();
         JsonNode lastHand;
+        final JsonNode firstRoom;
 
         Client(JsonNode joinResult) throws Exception {
             id = joinResult.get("playerId").asString();
@@ -94,6 +99,7 @@ class GameFlowIntegrationTest {
             JsonNode snap = snapshot.poll(5, TimeUnit.SECONDS);
             assertThat(snap).as("snapshot").isNotNull();
             lastHand = snap.get("hand");
+            firstRoom = snap.get("room");
             clients.add(this);
         }
 
@@ -117,7 +123,11 @@ class GameFlowIntegrationTest {
 
         /** Reads room updates until one matches; fails after 5 seconds. */
         JsonNode awaitRoom(Predicate<JsonNode> condition) throws InterruptedException {
-            long deadline = System.currentTimeMillis() + 5000;
+            return awaitRoom(condition, 5000);
+        }
+
+        JsonNode awaitRoom(Predicate<JsonNode> condition, long millis) throws InterruptedException {
+            long deadline = System.currentTimeMillis() + millis;
             while (System.currentTimeMillis() < deadline) {
                 JsonNode room = topic.poll(100, TimeUnit.MILLISECONDS);
                 drainHands();
@@ -181,6 +191,44 @@ class GameFlowIntegrationTest {
     void connectingWithAnUnknownTokenIsRejected() {
         // The handshake answers 403, so the connection fails at once instead of hanging.
         assertThatThrownBy(() -> connect("not-a-real-token")).isInstanceOf(ExecutionException.class);
+    }
+
+    @Test
+    void aBotGameStartsAtOnceAndOneSkipOpensRoundOne() throws Exception {
+        Client me = new Client(post("/api/rooms/bots", Map.of("nickname", "Solo", "bots", 3)));
+
+        assertThat(me.firstRoom.get("phase").asString()).isEqualTo("BRIEFING");
+        assertThat(me.firstRoom.get("players")).hasSize(4);
+        assertThat(me.firstRoom.get("players")).filteredOn(p -> p.get("bot").asBoolean()).hasSize(3);
+        assertThat(me.firstRoom.get("secondsLeft").asInt()).isBetween(1, 30);
+        assertThat(me.firstRoom.get("briefingSkipsNeeded").asInt()).isEqualTo(1);
+        assertThat(me.firstRoom.get("scenario").get("story").asString()).isNotBlank();
+
+        me.send("skip-briefing", Map.of());
+        JsonNode round1 = me.awaitRoom(phase("REVEAL", 1));
+        assertThat(round1.get("turnPlayerId").asString()).isEqualTo(me.id);
+        for (JsonNode p : round1.get("players")) {
+            assertThat(p.get("revealedTraits").properties()).as("nothing is public yet").isEmpty();
+        }
+    }
+
+    @Test
+    void theServerClockMovesBotsOn() throws Exception {
+        Client me = new Client(post("/api/rooms/bots", Map.of("nickname", "Solo", "bots", 3)));
+        me.send("skip-briefing", Map.of());
+        me.awaitRoom(phase("REVEAL", 1));
+        me.send("reveal", Map.of("trait", "PROFESSION"));
+        me.send("end-turn", Map.of("playerId", me.id));
+
+        // Nobody sends anything now: the bot reveals because the server's clock says so.
+        me.awaitRoom(room -> {
+            for (JsonNode p : room.get("players")) {
+                if (p.get("bot").asBoolean() && p.get("revealedTraits").has("PROFESSION")) {
+                    return true;
+                }
+            }
+            return false;
+        }, 10_000);
     }
 
     @Test

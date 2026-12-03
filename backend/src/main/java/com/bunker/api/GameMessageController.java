@@ -16,6 +16,7 @@ import org.springframework.messaging.simp.annotation.SubscribeMapping;
 import org.springframework.stereotype.Controller;
 
 import java.security.Principal;
+import java.time.Clock;
 import java.util.function.Consumer;
 
 /**
@@ -39,7 +40,10 @@ public class GameMessageController {
     private final GameEngine engine;
     private final RoomBroadcaster broadcaster;
 
-    public GameMessageController(RoomService rooms, GameEngine engine, RoomBroadcaster broadcaster) {
+    private final Clock clock;
+
+    public GameMessageController(RoomService rooms, GameEngine engine, RoomBroadcaster broadcaster, Clock clock) {
+        this.clock = clock;
         this.rooms = rooms;
         this.engine = engine;
         this.broadcaster = broadcaster;
@@ -48,7 +52,7 @@ public class GameMessageController {
     @SubscribeMapping("/rooms/{code}/snapshot")
     public Snapshot snapshot(@DestinationVariable String code, Principal principal) {
         PlayerPrincipal me = requireMember(principal, code);
-        return rooms.update(code, room -> new Snapshot(PublicRoomView.of(room),
+        return rooms.update(code, room -> new Snapshot(PublicRoomView.of(room, clock.instant()),
                 PrivateHandView.of(room.player(me.playerId()).orElseThrow(() -> new GameException("Unknown player")))));
     }
 
