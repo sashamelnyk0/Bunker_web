@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import type { Hand, PublicPlayer, PublicRoom, TraitType } from "@/lib/types";
 import Countdown from "./Countdown";
 import MyFile from "./MyFile";
@@ -177,16 +178,37 @@ function PhaseBanner({ room, self, speaker, aliveCount, isRevote, onEndTurn }: B
         {instruction}
       </p>
       {canEndTurn && (
-        <Button
-          className="mt-2"
-          onClick={(e) => {
-            // The second click of a double click would end the next turn too.
-            if (e.detail < 2) onEndTurn(speaker.id);
-          }}
-        >
-          {myTurn ? "End turn" : "Skip turn"}
-        </Button>
+        <EndTurnButton turnPlayerId={speaker.id} label={myTurn ? "End turn" : "Skip turn"} onEndTurn={onEndTurn} />
       )}
     </section>
+  );
+}
+
+/** How long a new turn ignores the button, so that a press meant for the last turn can't end it. */
+const SETTLE_MS = 700;
+
+/**
+ * The button stays in place from turn to turn and keeps keyboard focus, so a double click, a double press
+ * of Enter or a held key would otherwise end the next turn as well.
+ */
+function EndTurnButton({ turnPlayerId, label, onEndTurn }: { turnPlayerId: string; label: string; onEndTurn: (id: string) => void }) {
+  const turnBegan = useRef(0);
+
+  useEffect(() => {
+    turnBegan.current = performance.now();
+  }, [turnPlayerId]);
+
+  return (
+    <Button
+      className="mt-2"
+      onKeyDown={(e) => {
+        if (e.repeat) e.preventDefault(); // a held key presses once
+      }}
+      onClick={() => {
+        if (performance.now() - turnBegan.current >= SETTLE_MS) onEndTurn(turnPlayerId);
+      }}
+    >
+      {label}
+    </Button>
   );
 }
